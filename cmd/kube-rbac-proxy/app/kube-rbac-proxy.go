@@ -144,6 +144,9 @@ type completedProxyRunOptions struct {
 
 	allowPaths  []string
 	ignorePaths []string
+
+	debugAllRequests  bool
+	disableAuthChecks bool
 }
 
 func Complete(o *options.ProxyRunOptions) (*completedProxyRunOptions, error) {
@@ -156,6 +159,9 @@ func Complete(o *options.ProxyRunOptions) (*completedProxyRunOptions, error) {
 
 		allowPaths:  o.AllowPaths,
 		ignorePaths: o.IgnorePaths,
+
+		debugAllRequests:  o.DebugAllRequests,
+		disableAuthChecks: o.DisableAuthChecks,
 	}
 
 	completed.upstreamURL, err = url.Parse(o.Upstream)
@@ -283,6 +289,20 @@ func Run(cfg *completedProxyRunOptions) error {
 	}
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		// Debug logging for all requests if enabled
+		if cfg.debugAllRequests {
+			filters.LogRequestDebug(req, "incoming")
+		}
+
+		// If auth checks are disabled, bypass all security and go directly to upstream
+		if cfg.disableAuthChecks {
+			if cfg.debugAllRequests {
+				filters.LogRequestDebug(req, "auth-disabled")
+			}
+			proxy.ServeHTTP(w, req)
+			return
+		}
+
 		ignorePathFound := false
 		for _, pathIgnored := range cfg.ignorePaths {
 			ignorePathFound, err = path.Match(pathIgnored, req.URL.Path)
@@ -300,6 +320,9 @@ func Run(cfg *completedProxyRunOptions) error {
 		}
 
 		if !ignorePathFound {
+			if cfg.debugAllRequests {
+				filters.LogRequestDebug(req, "auth-required")
+			}
 			handlerFunc := proxy.ServeHTTP
 			handlerFunc = filters.WithAuthHeaders(cfg.auth.Authentication.Header, handlerFunc)
 			handlerFunc = filters.WithAuthorization(authorizer, cfg.auth.Authorization, handlerFunc)
@@ -309,6 +332,9 @@ func Run(cfg *completedProxyRunOptions) error {
 			return
 		}
 
+		if cfg.debugAllRequests {
+			filters.LogRequestDebug(req, "ignored-path")
+		}
 		proxy.ServeHTTP(w, req)
 	})
 	handler = filters.WithAllowPaths(cfg.allowPaths, handler)

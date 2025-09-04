@@ -45,10 +45,14 @@ func WithAuthentication(
 		res, ok, err := authReq.AuthenticateRequest(req)
 		if err != nil {
 			klog.Errorf("Unable to authenticate the request due to an error: %v", err)
+			klog.V(1).Infof("kube-rbac-proxy debug request [auth-failed]: method=%s path=%s remote=%s error=%v",
+				req.Method, req.URL.Path, req.RemoteAddr, err)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
 		if !ok {
+			klog.V(1).Infof("kube-rbac-proxy debug request [auth-rejected]: method=%s path=%s remote=%s",
+				req.Method, req.URL.Path, req.RemoteAddr)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -95,11 +99,15 @@ func WithAuthorization(
 			if authorized != authorizer.DecisionAllow {
 				msg := fmt.Sprintf("Forbidden (user=%s, verb=%s, resource=%s, subresource=%s)", u.GetName(), attrs.GetVerb(), attrs.GetResource(), attrs.GetSubresource())
 				klog.V(2).Infof("%s. Reason: %q.", msg, reason)
+				klog.V(1).Infof("kube-rbac-proxy debug request [authz-forbidden]: method=%s path=%s remote=%s user=%s reason=%q",
+					req.Method, req.URL.Path, req.RemoteAddr, u.GetName(), reason)
 				http.Error(w, msg, http.StatusForbidden)
 				return
 			}
 		}
 
+		klog.V(1).Infof("kube-rbac-proxy debug request [authz-allowed]: method=%s path=%s remote=%s user=%s",
+			req.Method, req.URL.Path, req.RemoteAddr, u.GetName())
 		handler.ServeHTTP(w, req)
 	}
 }

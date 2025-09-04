@@ -54,6 +54,9 @@ type ProxyRunOptions struct {
 	QPS   float32
 	Burst int
 
+	DebugAllRequests  bool
+	DisableAuthChecks bool
+
 	flagSet *pflag.FlagSet
 }
 
@@ -135,6 +138,10 @@ func (o *ProxyRunOptions) Flags() k8sapiflag.NamedFlagSets {
 	flagset.Uint32Var(&o.HTTP2MaxConcurrentStreams, "http2-max-concurrent-streams", 100, "The maximum number of concurrent streams per HTTP/2 connection.")
 	flagset.Uint32Var(&o.HTTP2MaxSize, "http2-max-size", 256*1024, "The maximum number of bytes that the server will accept for frame size and buffer per stream in a HTTP/2 request.")
 
+	// Debug flags
+	flagset.BoolVar(&o.DebugAllRequests, "debug-all-requests", false, "Log all incoming requests with complete headers for debugging purposes. WARNING: This will log sensitive information including authorization tokens.")
+	flagset.BoolVar(&o.DisableAuthChecks, "disable-auth-checks", false, "Completely disable authentication and authorization checks for all requests. WARNING: This makes all endpoints publicly accessible without any security.")
+
 	// disabled flags
 	o.addDisabledFlags(flagset)
 
@@ -179,6 +186,10 @@ For more information, please go to https://github.com/brancz/kube-rbac-proxy/iss
 
 	if len(o.AllowPaths) > 0 && len(o.IgnorePaths) > 0 {
 		errs = append(errs, fmt.Errorf("cannot use --allow-paths and --ignore-paths together"))
+	}
+
+	if o.DisableAuthChecks && (len(o.AllowPaths) > 0 || len(o.IgnorePaths) > 0) {
+		errs = append(errs, fmt.Errorf("cannot use --disable-auth-checks with --allow-paths or --ignore-paths (auth is already disabled)"))
 	}
 
 	for _, pathAllowed := range o.AllowPaths {
